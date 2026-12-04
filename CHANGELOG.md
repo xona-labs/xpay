@@ -6,6 +6,20 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.51] - 2026-12-04
+
+### Changed
+- **GuildEra scraping is now paid via x402.** GuildEra turned on billing:
+  `guildera_x_scrape` costs $0.08 USDC per job on Base, charged upfront when
+  the job is submitted (plus the usual $0.01 xPay fee). xPay now settles the
+  402 on the MCP POST from the wallet, through the guardrail and spend caps,
+  and returns a `payment` block (network, amount, tx) with the run.
+  `guildera_x_scrape_status` stays free. Before this, scrapes failed with a
+  raw `Payment required` error.
+
+### Removed
+- `guilderaKey` / `GUILDERA_KEY`: GuildEra bills via x402, not a GUILD KEY.
+
 ## [0.2.50] - 2026-12-04
 
 ### Added

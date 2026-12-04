@@ -69,12 +69,11 @@ export interface ToolOptions {
   /** Sana API key - when present, registers sana_* tools alongside xpay_* tools. */
   sanaApiKey?: string;
   /**
-   * GuildEra X/Twitter scraping tools (guildera_*). On by default since the
-   * service is free; pass `false` to leave them out. `guilderaKey` (or env
-   * GUILDERA_KEY) is sent as the GUILD KEY once GuildEra starts billing.
+   * GuildEra X/Twitter scraping tools (guildera_*). On by default; a scrape
+   * costs $0.08 USDC via x402 on Base from this wallet. Pass `false` to leave
+   * them out.
    */
   guildera?: boolean;
-  guilderaKey?: string;
   /**
    * Profile directory holding `orders.json`. Enables the xpay_order* tools;
    * without it they report that orders need a profile.
@@ -146,8 +145,8 @@ export const TOOL_ANNOTATIONS: Record<string, ToolAnnotations> = {
   xpay_bento_disable: LOCAL_CONFIG,
   xpay_payee_guard_status: READ,
   xpay_payee_guard_enable: LOCAL_CONFIG,
-  // Free third-party read; reaches out to GuildEra but moves no money.
-  guildera_x_scrape: { readOnlyHint: true, openWorldHint: true, destructiveHint: false },
+  // Paid third-party read ($0.08 x402); the status check is free.
+  guildera_x_scrape: SPEND,
   guildera_x_scrape_status: { readOnlyHint: true, openWorldHint: true, destructiveHint: false },
 };
 
@@ -1418,9 +1417,9 @@ export function forClaude(xpay: XPay, opts: ToolOptions = {}): ToolBundle<Claude
   };
 
   const extras: ToolBundle<ClaudeToolDef>[] = [];
-  // GuildEra X scraping: free, so on unless explicitly turned off.
+  // GuildEra X scraping: on unless explicitly turned off; scrapes pay x402.
   if (opts.guildera !== false) {
-    extras.push(forGuildera({ key: opts.guilderaKey ?? process.env.GUILDERA_KEY }));
+    extras.push(forGuildera({ pay: (url, o) => xpay.useByUrl(url, o) }));
   }
   // Sana tools only when an API key is configured.
   if (opts.sanaApiKey) extras.push(forSana(opts.sanaApiKey));

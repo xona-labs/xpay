@@ -1,15 +1,16 @@
 /**
  * guildera_* tool definitions: X/Twitter post scraping via GuildEra.
  *
- * Free (demo) for now, so these register by default with no key. The
- * upstream flow is submit -> run_id -> poll; `guildera_x_scrape` hides that
+ * `guildera_x_scrape` costs $0.08 USDC per job, paid upfront via x402 on
+ * Base from the xPay wallet (guardrail and caps apply); the status check is
+ * free. The upstream flow is submit -> run_id -> poll; `guildera_x_scrape` hides that
  * by polling for up to `wait_seconds` itself, and hands back the run_id when
  * the job is still running so the agent can finish with
  * `guildera_x_scrape_status`.
  */
 
 import type { ClaudeToolDef, ToolBundle } from "../tools/index.js";
-import { GuilderaClient, type GuilderaCaller } from "./client.js";
+import { GuilderaClient, type GuilderaCaller, type GuilderaPayer } from "./client.js";
 import { cleanPosts, type RawPost } from "./clean.js";
 
 /** Upstream runs take ~10-30s; GuildEra asks for 15-20s between polls. */
@@ -24,8 +25,8 @@ const SCRAPE_PARAMS = [
 ] as const;
 
 export interface GuilderaToolOptions {
-  /** GUILD KEY (gk_live_...). Not needed while GuildEra is free. */
-  key?: string;
+  /** Pays the x402 challenge; pass `xpay.useByUrl`. */
+  pay?: GuilderaPayer;
   /** Test hooks. */
   client?: GuilderaCaller;
   sleep?: (ms: number) => Promise<void>;
@@ -49,7 +50,7 @@ export function tidyRun(s: RunStatus): RunStatus {
 }
 
 export function forGuildera(opts: GuilderaToolOptions = {}): ToolBundle<ClaudeToolDef> {
-  const client = opts.client ?? new GuilderaClient(opts.key);
+  const client = opts.client ?? new GuilderaClient(opts.pay);
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const interval = opts.pollIntervalMs ?? POLL_INTERVAL_MS;
 
@@ -61,7 +62,8 @@ export function forGuildera(opts: GuilderaToolOptions = {}): ToolBundle<ClaudeTo
       name: "guildera_x_scrape",
       description:
         "Search and scrape X (Twitter) posts with engagement metrics (likes, retweets, replies, views) via GuildEra. " +
-        "Free, no payment from the wallet. Promoted posts are removed (ads_removed says how many); each post has a url. " +
+        "Costs $0.08 USDC per scrape job (plus the $0.01 xPay fee), paid from the wallet via x402 on Base when the job is submitted, " +
+        "even if it returns 0 posts, so get the query right the first time. Promoted posts are removed (ads_removed says how many); each post has a url. " +
         "Waits for the job to finish (up to wait_seconds) and returns the posts; " +
         "if it is still running, returns a run_id to check with guildera_x_scrape_status. " +
         "Mapping: '$TICKER' -> source_type cashtag; '#tag' -> hashtag; '@user' -> user; anything else -> keyword. " +
@@ -94,7 +96,7 @@ export function forGuildera(opts: GuilderaToolOptions = {}): ToolBundle<ClaudeTo
       name: "guildera_x_scrape_status",
       description:
         "Check a GuildEra X scrape by run_id (from guildera_x_scrape). Status queued/running -> check again in 15-20s; " +
-        "completed -> results; failed -> error. Free.",
+        "completed -> results; failed -> error. Free, no payment.",
       input_schema: {
         type: "object",
         properties: { run_id: { type: "string" } },
@@ -109,8 +111,10 @@ export function forGuildera(opts: GuilderaToolOptions = {}): ToolBundle<ClaudeTo
       for (const k of SCRAPE_PARAMS) if (input[k] !== undefined) args[k] = input[k];
 
       const submitted = (await client.callTool("guildera_scrape", args)) as RunStatus;
+      const payment = client.lastPayment;
+      const withPayment = (r: RunStatus) => (payment ? { ...r, payment } : r);
       const runId = submitted?.run_id;
-      if (!runId) return submitted;
+      if (!runId) return withPayment(submitted);
 
       const waitS = Math.min(Math.max(Number(input.wait_seconds ?? DEFAULT_WAIT_S) || 0, 0), MAX_WAIT_S);
       const deadline = Date.now() + waitS * 1000;
@@ -118,13 +122,13 @@ export function forGuildera(opts: GuilderaToolOptions = {}): ToolBundle<ClaudeTo
       while (Date.now() + interval <= deadline) {
         await sleep(interval);
         last = await status(runId);
-        if (isDone(last)) return last;
+        if (isDone(last)) return withPayment(last);
       }
-      return {
+      return withPayment({
         run_id: runId,
         status: last.status ?? "queued",
-        note: "Still running. Call guildera_x_scrape_status with this run_id in 15-20 seconds.",
-      };
+        note: "Still running (already paid). Call guildera_x_scrape_status with this run_id in 15-20 seconds.",
+      });
     },
 
     guildera_x_scrape_status: (input) => status(input.run_id as string),

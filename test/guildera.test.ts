@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { forGuildera } from "../src/guildera/tools.js";
 import { TOOL_ANNOTATIONS, forClaude } from "../src/tools/index.js";
 import type { XPay } from "../src/index.js";
+import { GuilderaClient, parseRpcBody } from "../src/guildera/client.js";
 
 function fakeClient(statuses: Record<string, unknown>[]) {
   const calls: { name: string; args: Record<string, unknown> }[] = [];
@@ -49,12 +50,49 @@ describe("guildera tools", () => {
     assert.equal(client.calls.length, 1);
   });
 
+  it("pays guildera_scrape via x402 as a JSON-RPC POST and surfaces the payment", async () => {
+    const seen: { url: string; opts: { method: string; body: unknown; headers: Record<string, string> } }[] = [];
+    const pay = async (url: string, opts: { method: string; body: unknown; headers: Record<string, string> }) => {
+      seen.push({ url, opts });
+      return {
+        status: 200,
+        network: "base",
+        amountPaid: "80000",
+        txSig: "0xabc",
+        data: { jsonrpc: "2.0", id: 1, result: { content: [{ type: "text", text: '{"run_id":"r9","status":"queued"}' }] } },
+      };
+    };
+    const client = new GuilderaClient(pay as never);
+    const { handlers } = forGuildera({ client });
+    const out = (await handlers.guildera_x_scrape({ source_type: "cashtag", target: "$SOL", wait_seconds: 0 })) as {
+      run_id: string; payment: { amountPaid: string; txSig: string };
+    };
+    assert.equal(out.run_id, "r9");
+    assert.equal(out.payment.amountPaid, "80000");
+    assert.equal(out.payment.txSig, "0xabc");
+    assert.equal(seen[0].url, "https://mcp.guildera.ai/mcp");
+    assert.equal(seen[0].opts.method, "POST");
+    assert.deepEqual((seen[0].opts.body as { params: unknown }).params, {
+      name: "guildera_scrape", arguments: { source_type: "cashtag", target: "$SOL" },
+    });
+  });
+
+  it("refuses the paid scrape without a payer", async () => {
+    await assert.rejects(new GuilderaClient().callTool("guildera_scrape", {}), /x402/);
+  });
+
+  it("parses SSE-framed JSON-RPC bodies", () => {
+    const rpc = parseRpcBody('event: message\ndata: {"jsonrpc":"2.0","id":1,"result":{"content":[]}}\n\n');
+    assert.deepEqual(rpc.result, { content: [] });
+  });
+
   it("is on by default in forClaude, annotated, and can be turned off", () => {
     const xpay = {} as XPay;
     const on = forClaude(xpay).tools.map((t) => t.name);
     assert.ok(on.includes("guildera_x_scrape"));
     assert.ok(on.includes("guildera_x_scrape_status"));
-    assert.equal(TOOL_ANNOTATIONS.guildera_x_scrape.readOnlyHint, true);
+    assert.equal(TOOL_ANNOTATIONS.guildera_x_scrape.readOnlyHint, false);
+    assert.equal(TOOL_ANNOTATIONS.guildera_x_scrape_status.readOnlyHint, true);
     const off = forClaude(xpay, { guildera: false }).tools.map((t) => t.name);
     assert.ok(!off.some((n) => n.startsWith("guildera_")));
   });
