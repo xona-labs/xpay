@@ -35,11 +35,13 @@ const KNOWN_MINTS: Record<string, { symbol: string; name: string }> = {
 };
 import nacl from "tweetnacl";
 import type { PaymentRequirement, Signer } from "../types.js";
+import { SOLANA_DEFAULT_RPC, solanaRpc } from "../rpc.js";
 
 /** Mainnet USDC mint. Used for the default balance lookup. */
 const USDC_MINT_MAINNET = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 
-export const DEFAULT_RPC = "https://solana-mainnet.g.alchemy.com/v2/Ug5mqBVIbSHoa8ZHgTUSJ";
+/** Default Solana RPC (Xona proxy, no key in the package). Set XPAY_SOLANA_RPC or rpcUrl for heavy use. */
+export const DEFAULT_RPC = SOLANA_DEFAULT_RPC;
 
 export interface RawSolanaSignerOptions {
   /** Base58 secret key (64 bytes) or a 64-byte Uint8Array. */
@@ -53,7 +55,7 @@ export function rawSolanaSigner(opts: RawSolanaSignerOptions): Signer {
     ? decodeBase58(opts.secretKey)
     : opts.secretKey;
   const keypair = Keypair.fromSecretKey(secret);
-  const connection = new Connection(opts.rpcUrl ?? DEFAULT_RPC, "confirmed");
+  const connection = new Connection(opts.rpcUrl ?? solanaRpc(), "confirmed");
 
   return {
     network: "solana",

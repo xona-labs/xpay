@@ -23,6 +23,7 @@
 
 import { Connection, PublicKey, Transaction } from "@solana/web3.js";
 import type { Signer } from "../types.js";
+import { solanaRpc } from "../rpc.js";
 
 const DEFAULTS = {
   apiUrl:       "https://payments.magicblock.app",
@@ -49,8 +50,7 @@ function resolveSolanaRpc(cfg?: MagicBlockConfig): string {
   return (
     cfg?.solanaRpc ??
     process.env.MAGICBLOCK_SOLANA_RPC ??
-    process.env.XPAY_SOLANA_RPC ??
-    "https://solana-mainnet.g.alchemy.com/v2/Ug5mqBVIbSHoa8ZHgTUSJ"
+    solanaRpc()
   );
 }
 

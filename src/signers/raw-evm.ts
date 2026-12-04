@@ -5,6 +5,7 @@
 
 import { Contract, JsonRpcProvider, Wallet, getBytes, hashMessage } from "ethers";
 import type { Network, PaymentRequirement, Signer, TokenBalance } from "../types.js";
+import { evmRpc } from "../rpc.js";
 
 const NATIVE_TOKEN: Record<string, { symbol: string; name: string }> = {
   base:     { symbol: "ETH", name: "Ether" },
@@ -96,19 +97,6 @@ const SETTLEMENT_STABLECOIN: Record<string, string> = {
   tempo: "0x20C000000000000000000000b9537d11c60E8b50",
 };
 
-const DEFAULT_RPCS: Record<string, string> = {
-  base: "https://base-mainnet.g.alchemy.com/v2/Ug5mqBVIbSHoa8ZHgTUSJ",
-  ethereum: "https://eth-mainnet.g.alchemy.com/v2/Ug5mqBVIbSHoa8ZHgTUSJ",
-  arbitrum: "https://arb-mainnet.g.alchemy.com/v2/Ug5mqBVIbSHoa8ZHgTUSJ",
-  optimism: "https://opt-mainnet.g.alchemy.com/v2/Ug5mqBVIbSHoa8ZHgTUSJ",
-  robinhood: "https://rpc.mainnet.chain.robinhood.com",
-  stable: "https://rpc.stable.xyz",
-  skale: "https://skale-base.skalenodes.com/v1/base",
-  // Kinetiq's shared public RPC. Override with profile rpcs.elysium or
-  // XPAY_ELYSIUM_RPC (e.g. an Alchemy endpoint) for production traffic.
-  elysium: process.env.XPAY_ELYSIUM_RPC ?? "https://rpc.elysium.kinetiq.xyz",
-  tempo: "https://rpc.tempo.xyz",
-};
 
 const ERC20_ABI = [
   "function transfer(address to, uint256 amount) returns (bool)",
@@ -126,7 +114,7 @@ export interface RawEvmSignerOptions {
 }
 
 export function rawEvmSigner(opts: RawEvmSignerOptions): Signer {
-  const rpc = opts.rpcUrl ?? DEFAULT_RPCS[opts.network];
+  const rpc = opts.rpcUrl ?? evmRpc(opts.network);
   if (!rpc) {
     throw new Error(`rawEvmSigner: no default RPC for network "${opts.network}". Pass rpcUrl.`);
   }

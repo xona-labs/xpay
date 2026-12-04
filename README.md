@@ -638,7 +638,7 @@ MCP: `xpay_shop_lens` (paid) / `xpay_shop_lens_quote` (free preflight: validates
 }
 ```
 
-Public RPCs work for development but rate-limit hard. Production deployments should configure dedicated RPC endpoints.
+Out of the box, Solana, Base, Ethereum, Arbitrum and Optimism use the Xona RPC (`rpc.xona-agent.com`), a proxy in front of Alchemy, so no API key ships in the package. Other networks use their chain's public RPC. The Xona RPC is rate-limited per IP and refuses bulk-read methods (`eth_getLogs`, `debug_*`, unfiltered `getProgramAccounts`, ...), so heavy or production agents should configure dedicated endpoints, either in `rpcs` above or with an environment variable per network: `XPAY_SOLANA_RPC`, `XPAY_BASE_RPC`, `XPAY_ETHEREUM_RPC`, `XPAY_ARBITRUM_RPC`, `XPAY_OPTIMISM_RPC`, and so on (`XPAY_<NETWORK>_RPC`). Profile `rpcs` win over the environment.
 
 ### Stable chain
 

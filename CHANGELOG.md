@@ -6,6 +6,35 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.49] - 2026-12-04
+
+### Security
+- **Removed a hardcoded Alchemy API key** that earlier versions used as the
+  default RPC for Solana, Base, Ethereum, Arbitrum and Optimism. That key is
+  being revoked, so versions 0.2.48 and older will fail RPC calls unless an
+  RPC is configured: upgrade, or set `rpcs.<network>` /
+  `XPAY_<NETWORK>_RPC`.
+- Those five networks now default to the **Xona RPC**
+  (`https://rpc.xona-agent.com/<network>`), a proxy that forwards to Alchemy
+  with the key held server-side. It also serves the Solana websocket that
+  `confirmTransaction` uses. Defaults live in `src/rpc.ts`.
+
+### Added
+- **Elysium in Xona discovery.** `discover({ networks: ["elysium"] })` now
+  returns Xona's `/elysium/*` doors from the Xona catalog. Like the SKALE
+  mirrors, they stay hidden unless the caller filters to that network, so
+  default results are not duplicated.
+- `XPAY_<NETWORK>_RPC` environment overrides for every network
+  (`XPAY_BASE_RPC`, `XPAY_ETHEREUM_RPC`, ...). `XPAY_SOLANA_RPC` and
+  `XPAY_ELYSIUM_RPC` keep working, and `XPAY_SOLANA_RPC` now also applies to
+  the default Solana signer.
+
+### Changed
+- The Xona RPC is rate-limited per IP and refuses bulk-read methods
+  (`eth_getLogs`, `debug_*`, `trace_*`, unfiltered `getProgramAccounts`,
+  `getBlock`, ...). Heavy agents should set their own endpoint with
+  `rpcs.<network>` or `XPAY_<NETWORK>_RPC`.
+
 ## [0.2.48] - 2026-12-04
 
 ### Added

@@ -10,6 +10,7 @@
 import { Connection, PublicKey } from "@solana/web3.js";
 import { getMint } from "@solana/spl-token";
 import { SOLANA_TOKENS } from "../transfer/index.js";
+import { solanaRpc } from "../rpc.js";
 
 const DEFAULT_ENDPOINT = "https://api.jup.ag";
 
@@ -294,7 +295,7 @@ function fallbackToken(mint: string, decimals: number): TokenInfo {
 
 /** Last resort for mints Jupiter has never indexed - decimals from chain, no price. */
 async function onChainToken(mint: string): Promise<TokenInfo> {
-  const rpc = process.env.XPAY_SOLANA_RPC ?? "https://solana-mainnet.g.alchemy.com/v2/Ug5mqBVIbSHoa8ZHgTUSJ";
+  const rpc = solanaRpc();
   try {
     const conn = new Connection(rpc, "confirmed");
     const info = await getMint(conn, new PublicKey(mint));

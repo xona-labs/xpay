@@ -14,8 +14,8 @@
 
 import type { PaymentRequirement, UseResult } from "../types.js";
 import { chargePlatformFee, type UseArgs } from "../use/index.js";
-import { DEFAULT_RPC } from "../signers/raw-solana.js";
 import { AGENC_SCHEME, fetchAgencListing } from "./api.js";
+import { solanaRpc } from "../rpc.js";
 
 export interface AgencHireConfig {
   /** Solana RPC for building/sending the hire tx. Falls back to XPAY_SOLANA_RPC, then xpay's default. */
@@ -88,7 +88,7 @@ export async function useAgencHire(args: UseArgs): Promise<UseResult> {
   }
   const kitSigner = (await signer.getKitSigner()) as import("@solana/kit").TransactionSigner;
 
-  const rpcUrl = cfg.rpcUrl ?? process.env.XPAY_SOLANA_RPC ?? DEFAULT_RPC;
+  const rpcUrl = cfg.rpcUrl ?? solanaRpc();
 
   // Pre-flight: the hire escrows priceLamports in NATIVE SOL (plus fees/rent),
   // so check the SOL balance - the USDC insufficient-balance path doesn't apply.

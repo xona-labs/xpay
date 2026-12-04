@@ -35,7 +35,7 @@ import { fetchOrbitX402Resources } from "./orbitx402.js";
 import { fetchPayAIResources } from "./payai.js";
 import { fetchAgenticMarketResources } from "./agenticmarket.js";
 import { fetchAgencResources } from "../agenc/api.js";
-import { SKALE_NETWORK, fetchXonaResources } from "./xona.js";
+import { MIRROR_NETWORKS, fetchXonaResources } from "./xona.js";
 import { FEATURED_NAMES, fetchFeaturedResources } from "./featured.js";
 import { cached, isSourceDown, markSourceDown } from "./cache.js";
 import { enrichWithTrust, meetsMinTrust } from "../trust/index.js";
@@ -305,12 +305,12 @@ async function discoverCatalogs(opts: InternalDiscoverOptions): Promise<CatalogR
     }
   }
 
-  // Xona's SKALE mirrors duplicate its Solana routes, so they only show up
-  // when the caller asked for SKALE specifically.
-  const wantsSkale = opts.networks?.some((n) => (NETWORK_ALIASES[n] ?? n) === SKALE_NETWORK) ?? false;
-  if (!wantsSkale) {
-    xona = xona.filter((r) => !r.accepts.some((a) => a.network === SKALE_NETWORK));
-  }
+  // Xona's mirrors (SKALE, Elysium) duplicate its Solana routes, so each one
+  // only shows up when the caller asked for that network specifically.
+  const wantedNets = new Set((opts.networks ?? []).map((n) => NETWORK_ALIASES[n] ?? n));
+  xona = xona.filter((r) =>
+    r.accepts.every((a) => !MIRROR_NETWORKS.includes(a.network) || wantedNets.has(a.network)),
+  );
 
   // Network filter - prefix match so "solana" matches "solana:5eykt4..."
   // and "eip155:8453" matches exactly. The APIs have no network param yet.

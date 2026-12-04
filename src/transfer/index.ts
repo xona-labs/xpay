@@ -22,6 +22,7 @@ import type { Wallet } from "../wallet/index.js";
 import type { Guardrail } from "../guardrail/index.js";
 import { magicBlockPrivateTransfer, type MagicBlockConfig } from "../magicblock/client.js";
 import { relayedTransfer, RelayerUnavailableError, type EvmRelayer } from "./evm-relayer.js";
+import { solanaRpc } from "../rpc.js";
 
 // ─── Solana token registry ────────────────────────────────────────────────────
 
@@ -238,7 +239,7 @@ async function transferNativeSol(args: TransferArgs): Promise<TransferResult> {
   });
 
   const signer = args.wallet.signer("solana");
-  const rpc = process.env.XPAY_SOLANA_RPC ?? "https://solana-mainnet.g.alchemy.com/v2/Ug5mqBVIbSHoa8ZHgTUSJ";
+  const rpc = solanaRpc();
   const connection = new Connection(rpc, "confirmed");
 
   // Reconstruct keypair from the signer's signMessage so we can sign the tx.
@@ -294,7 +295,7 @@ async function resolveSolanaToken(token: string): Promise<SplTokenInfo> {
 
   // Looks like a base58 mint address - fetch from chain.
   if (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(token)) {
-    const rpc = process.env.XPAY_SOLANA_RPC ?? "https://solana-mainnet.g.alchemy.com/v2/Ug5mqBVIbSHoa8ZHgTUSJ";
+    const rpc = solanaRpc();
     try {
       const conn = new Connection(rpc, "confirmed");
       const mintInfo = await getMint(conn, new PublicKey(token));
