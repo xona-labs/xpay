@@ -65,6 +65,7 @@ export function createWallet(opts: WalletOptions): Wallet {
     if (raw === "eip155:4663" && signers["robinhood"]) return "robinhood";
     if (raw === "eip155:988" && signers["stable"]) return "stable";
     if (raw === "eip155:1187947933" && signers["skale"]) return "skale";
+    if (raw === "eip155:99901" && signers["elysium"]) return "elysium";
     // Tempo mainnet + Moderato testnet both route to the "tempo" signer; the
     // MPP tempo builder picks the actual chain from the challenge's chainId.
     if ((raw === "eip155:4217" || raw === "eip155:42431") && signers["tempo"]) return "tempo";

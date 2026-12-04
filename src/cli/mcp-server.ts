@@ -36,7 +36,7 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { createXPay, loadProfile, initProfile, deriveKeysFromMnemonic } from "../index.js";
 import { profileExists, profilePath } from "../profile/storage.js";
-import { readProfileConfig, setProfileBento } from "../profile/index.js";
+import { readProfileConfig, setProfileBento, setProfileOddsEngine } from "../profile/index.js";
 import { rawSolanaSigner } from "../signers/raw-solana.js";
 import { rawEvmSigner } from "../signers/raw-evm.js";
 import { forClaude, TOOL_ANNOTATIONS } from "../tools/index.js";
@@ -106,7 +106,48 @@ export async function startMcpServer(): Promise<void> {
         "fall back to the local spending caps only.",
       inputSchema: { type: "object", properties: {} },
     },
+    {
+      name: "xpay_payee_guard_status",
+      description:
+        "Check whether the OddsEngine payee guard is active. When on, every payment or transfer " +
+        "to an address not seen before is checked for drainer links first (~$0.015 per new " +
+        "payee, cached). Read-only.",
+      inputSchema: { type: "object", properties: {} },
+    },
+    {
+      name: "xpay_payee_guard_enable",
+      description:
+        "Turn ON the OddsEngine payee guard: before paying or sending to a new address, the " +
+        "wallet pays ~$0.015 to check it is not a drainer, drainer-funded, a look-alike, or brand " +
+        "new. DO NOT SIGN verdicts block the payment; CAREFUL verdicts need the owner's approval. " +
+        "There is deliberately no tool to turn it off: the owner does that with " +
+        "`xpay oddsengine disable`.",
+      inputSchema: { type: "object", properties: {} },
+    },
   ];
+
+  // --- MCP-only: OddsEngine payee guard ---
+  // status + enable only. No disable tool on purpose: a safety check the model
+  // can switch off is one a prompt injection can switch off right before
+  // paying a drainer. The owner disables it from the CLI.
+  handlers["xpay_payee_guard_status"] = async () => ({
+    enabled: xpay.guardrail.oddsEngineEnabled(),
+    persisted: profileName ? Boolean(readProfileConfig(profileName).oddsEngine?.enabled) : false,
+    profileBacked: Boolean(profileName),
+  });
+
+  handlers["xpay_payee_guard_enable"] = async () => {
+    const cfg = { enabled: true } as const;
+    if (profileName) setProfileOddsEngine(profileName, cfg);
+    xpay.guardrail.setOddsEngine(cfg);
+    return {
+      ok: true,
+      enabled: true,
+      persisted: Boolean(profileName),
+      note: "New payees are now checked by OddsEngine before paying (~$0.015 each, cached per address).",
+    };
+  };
+  // --- end OddsEngine payee guard ---
 
   // --- MCP-only: Bento intent firewall controls ---
   // status + enable + disable. Disable is intentionally available so the agent

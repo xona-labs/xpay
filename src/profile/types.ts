@@ -89,6 +89,16 @@ export interface ProfileConfig {
     onAbstain?: "fallback" | "approve" | "block";
   };
   /**
+   * OddsEngine payee check (partner, opt-in via `xpay oddsengine enable`).
+   * New payees are checked for drainer links before paying (~$0.015 each,
+   * cached). See guardrail/index.ts `oddsEngine`.
+   */
+  oddsEngine?: {
+    enabled: boolean;
+    onCareful?: "approve" | "warn" | "block";
+    minUsd?: number;
+  };
+  /**
    * AgenC marketplace hire settings (optional). AgenC listings surface in
    * discovery by default; these only tune how hires execute.
    */

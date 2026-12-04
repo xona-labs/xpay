@@ -57,7 +57,7 @@ export const KNOWN_SOLANA_SYMBOLS = Object.values(SOLANA_TOKENS).map((t) => t.sy
 
 /**
  * The stablecoin each EVM network transfers by default: USDC everywhere except
- * Stable, whose stablecoin is USDT0. All are 6 decimals, so the atomic-amount
+ * Stable (USDT0) and Robinhood Chain (USDG). All are 6 decimals, so the atomic-amount
  * math below is shared.
  */
 const EVM_STABLECOIN: Record<string, { symbol: string; contract: string }> = {
@@ -65,12 +65,14 @@ const EVM_STABLECOIN: Record<string, { symbol: string; contract: string }> = {
   ethereum:  { symbol: "USDC",  contract: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48" },
   arbitrum:  { symbol: "USDC",  contract: "0xaf88d065e77c8cC2239327C5EDb3A432268e5831" },
   optimism:  { symbol: "USDC",  contract: "0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85" },
+  robinhood: { symbol: "USDG",  contract: "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168" },
   stable:    { symbol: "USDT0", contract: "0x779Ded0c9e1022225f8E0630b35a9b54bE713736" },
   skale:     { symbol: "USDC.e", contract: "0x85889c8c714505E0c94b30fcfcF64fE3Ac8FCb20" },
+  elysium:   { symbol: "USDC",  contract: "0xb47c4C8F73F009CC0C0d3f92B388d13E293F0B65" },
 };
 
 /** EVM network slugs xpay knows how to derive a signer for. */
-const EVM_NETWORKS = ["base", "ethereum", "arbitrum", "optimism", "robinhood", "stable", "skale"];
+const EVM_NETWORKS = ["base", "ethereum", "arbitrum", "optimism", "robinhood", "stable", "skale", "elysium"];
 
 // ─── Public types ─────────────────────────────────────────────────────────────
 
@@ -135,6 +137,7 @@ export async function transfer(args: TransferArgs): Promise<TransferResult> {
     const aliases =
       network === "stable" ? ["USDT0", "USDT", "USDC"]
       : network === "skale" ? ["USDC.E", "USDC"]
+      : network === "robinhood" ? ["USDG"]
       : ["USDC"];
     if (!aliases.includes(tokenSymbol)) {
       throw new Error(
@@ -351,6 +354,7 @@ function networkToScheme(net: Network): string {
     case "robinhood": return "eip155:4663";
     case "stable":    return "eip155:988";
     case "skale":     return "eip155:1187947933";
+    case "elysium":   return "eip155:99901";
     default:          return net;
   }
 }

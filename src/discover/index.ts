@@ -100,6 +100,7 @@ const NETWORK_ALIASES: Record<string, string> = {
   robinhood: "eip155:4663",
   stable: "eip155:988",
   skale: "eip155:1187947933",
+  elysium: "eip155:99901",
 };
 
 let warnings: string[] = [];

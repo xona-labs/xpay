@@ -21,6 +21,8 @@ export type Network =
   | "stable"
   /** SKALE on Base (eip155:1187947933) - zero-gas EVM chain, settles bridged USDC.e. */
   | "skale"
+  /** Elysium (eip155:99901) - Kinetiq's Hyperliquid L2, HYPE gas, settles USDC via Permit2. */
+  | "elysium"
   /** Tempo (eip155:4217) - Stripe/Paradigm payments L1, settles USDC.e (TIP-20). */
   | "tempo"
   | (string & {});

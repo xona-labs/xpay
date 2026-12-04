@@ -11,6 +11,12 @@ import type { PaymentRequirement, Resource } from "../types.js";
 import { AGENC_SCHEME } from "../agenc/api.js";
 import { solUsdPrice } from "../agenc/price.js";
 import { describeVerdict, verifyPaymentHeader, type WormholeConfig } from "./wormhole.js";
+import {
+  ODDSENGINE_HOST,
+  cachePayee,
+  getCachedPayee,
+  type PayeeVerdict,
+} from "../oddsengine/index.js";
 
 export type { WormholeConfig } from "./wormhole.js";
 
@@ -53,7 +59,38 @@ export interface GuardrailConfig {
    * falls back to the local guardrail above. See ./wormhole.ts.
    */
   wormhole?: WormholeConfig;
+  /**
+   * OddsEngine payee check (partner, opt-in). Before paying or sending to an
+   * address not seen before, ask OddsEngine whether it is a drainer,
+   * drainer-funded, a look-alike, or brand new (~$0.015 per new payee, paid
+   * from the wallet; verdicts are cached). Covers what Wormhole can't: Wormhole
+   * proves the payment matches the quote, this asks whether the payee in the
+   * quote should be paid at all.
+   *   - "DO NOT SIGN" always blocks.
+   *   - "CAREFUL" follows `onCareful`.
+   *   - OddsEngine unreachable or unclear: the call proceeds (fail open) with
+   *     a warning, so a partner outage never stops payments.
+   */
+  oddsEngine?: OddsEngineGuardConfig;
 }
+
+export interface OddsEngineGuardConfig {
+  enabled?: boolean;
+  /**
+   * What to do on a CAREFUL verdict:
+   *   - "approve" (default): defer to `onApprovalRequired`, fail closed if none
+   *   - "warn": log and proceed
+   *   - "block": refuse
+   */
+  onCareful?: "approve" | "warn" | "block";
+  /** Skip the check for payments below this USD amount. Default 0 (check every new payee). */
+  minUsd?: number;
+  /** Give up on OddsEngine after this long and proceed. Default 45000ms (includes paying for the check). */
+  timeoutMs?: number;
+}
+
+/** Performs a (paid) payee check. Injected by createXPay so the guardrail stays transport-free. */
+export type PayeeChecker = (args: { to: string; network: string; amountUsd: number }) => Promise<PayeeVerdict>;
 
 interface SpendEntry {
   at: number;
@@ -65,8 +102,26 @@ export class Guardrail {
   private readonly history: SpendEntry[] = [];
   private readonly seenNonces = new Set<string>();
 
+  private payeeChecker?: PayeeChecker;
+  /** Payees with a check in flight, so concurrent calls to one payee pay once. */
+  private readonly payeeInflight = new Map<string, Promise<PayeeVerdict | undefined>>();
+
   constructor(config: GuardrailConfig = {}) {
     this.config = config;
+  }
+
+  /** Wire the paid OddsEngine call (createXPay does this). */
+  setPayeeChecker(fn: PayeeChecker): void {
+    this.payeeChecker = fn;
+  }
+
+  oddsEngineEnabled(): boolean {
+    return Boolean(this.config.oddsEngine?.enabled);
+  }
+
+  /** Runtime toggle (MCP enable/disable tools); persisted separately in the profile. */
+  setOddsEngine(cfg: OddsEngineGuardConfig | undefined): void {
+    (this.config as GuardrailConfig).oddsEngine = cfg;
   }
 
   /**
@@ -128,6 +183,11 @@ export class Guardrail {
       }
     }
 
+    // OddsEngine payee check: after the cheap local checks, before Bento.
+    if (this.config.oddsEngine?.enabled) {
+      await this.screenPayee(args.resource, args.requirement, usd);
+    }
+
     // Bento intent firewall. Runs last - it's a network round-trip to the
     // Bento relayer, so the cheap deterministic checks above reject the
     // obvious cases first. Only fires when explicitly enabled.
@@ -136,6 +196,76 @@ export class Guardrail {
     }
 
     this.history.push({ at: Date.now(), usd });
+  }
+
+  /**
+   * OddsEngine payee screen. Only for calls that send money to a payee the
+   * agent chose: x402 payments to an http(s) resource and direct transfers.
+   * Swaps/trades (payee is a DEX), AgenC escrow hires, and OddsEngine's own
+   * check (which would recurse) are skipped.
+   */
+  private async screenPayee(resource: Resource, requirement: PaymentRequirement, usd: number): Promise<void> {
+    const cfg = this.config.oddsEngine ?? {};
+    const to = requirement.payTo;
+    if (!to || !this.payeeChecker) return;
+    if (requirement.scheme === AGENC_SCHEME) return;
+    const isTransfer = resource.type === "transfer";
+    const isHttp = /^https?:\/\//i.test(resource.resource);
+    if (!isTransfer && !isHttp) return;
+    if (isHttp && safeHost(resource.resource) === ODDSENGINE_HOST) return;
+    if (usd < (cfg.minUsd ?? 0)) return;
+
+    const network = requirement.network;
+    let verdict = getCachedPayee(network, to);
+    if (!verdict) {
+      const key = `${network}:${to}`;
+      let pending = this.payeeInflight.get(key);
+      if (!pending) {
+        const checker = this.payeeChecker;
+        const timeoutMs = cfg.timeoutMs ?? 45_000;
+        pending = Promise.race([
+          checker({ to, network, amountUsd: usd }),
+          new Promise<never>((_, rej) => setTimeout(() => rej(new Error(`timed out after ${timeoutMs}ms`)), timeoutMs).unref?.()),
+        ])
+          .then((v) => {
+            cachePayee(v);
+            return v;
+          })
+          .catch((err) => {
+            const msg = err instanceof Error ? err.message : String(err);
+            // A guardrail refusal of the check itself (e.g. caps) is not an
+            // OddsEngine outage; the payment it was guarding would hit the
+            // same caps anyway, so treat both the same: warn, proceed.
+            console.warn(`[xpay] OddsEngine payee check unavailable (${msg}); continuing on local guardrail only.`);
+            return undefined;
+          })
+          .finally(() => this.payeeInflight.delete(key));
+        this.payeeInflight.set(key, pending);
+      }
+      verdict = await pending;
+    }
+    if (!verdict || verdict.level === "normal" || verdict.level === "unknown") return;
+
+    const why = describePayeeReasons(verdict);
+    if (verdict.level === "block") {
+      throw new GuardrailError(`OddsEngine: DO NOT SIGN for payee ${to} on ${verdict.chain}${why}`);
+    }
+
+    // CAREFUL
+    const mode = cfg.onCareful ?? "approve";
+    if (mode === "warn") {
+      console.warn(`[xpay] OddsEngine: CAREFUL for payee ${to} on ${verdict.chain}${why}; proceeding (onCareful: "warn").`);
+      return;
+    }
+    if (mode === "approve" && this.config.onApprovalRequired) {
+      const approved = await this.config.onApprovalRequired({ resource, usd });
+      if (approved) return;
+      throw new GuardrailError(`OddsEngine flagged payee ${to} as CAREFUL and it was not approved${why}`);
+    }
+    throw new GuardrailError(
+      `OddsEngine flagged payee ${to} on ${verdict.chain} as CAREFUL${why}. Ask the wallet owner before paying; ` +
+        `set guardrail oddsEngine.onCareful to "warn" to proceed on CAREFUL verdicts.`,
+    );
   }
 
   /**
@@ -393,6 +523,15 @@ function safeHost(url: string): string {
   } catch {
     return "";
   }
+}
+
+/** First few OddsEngine reasons as " (a; b; c)", or "" when there are none. */
+function describePayeeReasons(v: PayeeVerdict): string {
+  const parts = v.reasons
+    .slice(0, 3)
+    .map((r) => (typeof r === "string" ? r : (r as { text?: string; reason?: string })?.text ?? (r as { reason?: string })?.reason ?? JSON.stringify(r)))
+    .filter(Boolean);
+  return parts.length ? ` (${parts.join("; ")})` : "";
 }
 
 // -----------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 {
   "name": "@xona-labs/xpay",
-  "version": "0.2.45",
+  "version": "0.2.48",
   "mcpName": "io.github.xona-labs/xpay",
   "description": "Xona Wallet: agent wallet and payment rail for agentic commerce. Multi-network wallet, x402 payments, AgenC marketplace hires, 20k+ services via PayAI and other catalogs",
   "type": "module",
@@ -58,6 +58,7 @@
     "@solana/web3.js": "^1.95.0",
     "@tetsuo-ai/marketplace-sdk": "^0.10.0",
     "@x402/core": "^2.13.0",
+    "@x402/evm": "~2.13.0",
     "@x402/svm": "^2.13.0",
     "bip39": "^3.1.0",
     "chalk": "^5.4.1",

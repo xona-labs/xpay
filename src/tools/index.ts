@@ -28,6 +28,7 @@ import {
   fetchScanStatus,
   compactScanReport,
 } from "../zauth/index.js";
+import { checkPayee, scanToken, getCachedPayee, cachePayee } from "../oddsengine/index.js";
 import {
   SHOP_BASE,
   fetchShopQuote,
@@ -124,6 +125,8 @@ export const TOOL_ANNOTATIONS: Record<string, ToolAnnotations> = {
   xpay_x_posts: SPEND,
   xpay_zauth_reposcan: SPEND,
   xpay_zauth_scan_status: READ,
+  xpay_payee_check: SPEND,
+  xpay_token_scan: SPEND,
   xpay_rwa_find: READ,
   xpay_stock_find: READ,
   xpay_stock_trade: SPEND,
@@ -141,6 +144,8 @@ export const TOOL_ANNOTATIONS: Record<string, ToolAnnotations> = {
   xpay_bento_status: READ,
   xpay_bento_enable: LOCAL_CONFIG,
   xpay_bento_disable: LOCAL_CONFIG,
+  xpay_payee_guard_status: READ,
+  xpay_payee_guard_enable: LOCAL_CONFIG,
   // Free third-party read; reaches out to GuildEra but moves no money.
   guildera_x_scrape: { readOnlyHint: true, openWorldHint: true, destructiveHint: false },
   guildera_x_scrape_status: { readOnlyHint: true, openWorldHint: true, destructiveHint: false },
@@ -546,6 +551,46 @@ export function forClaude(xpay: XPay, opts: ToolOptions = {}): ToolBundle<Claude
           repoUrl: { type: "string", description: "Repository URL to scan, e.g. https://github.com/owner/repo." },
         },
         required: ["repoUrl"],
+      },
+    },
+    {
+      name: "xpay_payee_check",
+      description:
+        "Check an address BEFORE paying or sending to it, via OddsEngine (partner): is it a known " +
+        "drainer, funded by one, a look-alike of a known address, or brand new/empty? PAID call " +
+        "(~$0.015 USDC from the wallet via x402; unused balance stays as OddsEngine credit). " +
+        "Returns verdict DO NOT SIGN / CAREFUL / LOOKS NORMAL with reasons. Results are cached per " +
+        "address, so re-checking the same payee is free. On DO NOT SIGN never pay; on CAREFUL ask " +
+        "the owner first. LOOKS NORMAL is not a guarantee.",
+      input_schema: {
+        type: "object",
+        properties: {
+          to: { type: "string", description: "Address the agent is about to pay (EVM 0x... or Solana base58)." },
+          network: {
+            type: "string",
+            description: "Chain of the payment: solana, base, ethereum, arbitrum, robinhood, or a CAIP id like eip155:8453.",
+          },
+          amountUsd: { type: "number", description: "Optional payment size in USD, sent as the spending cap." },
+        },
+        required: ["to", "network"],
+      },
+    },
+    {
+      name: "xpay_token_scan",
+      description:
+        "On-chain fact scan of a token via OddsEngine (partner): supply concentration, bundles, " +
+        "launch-block buys, dev and funder network, mint/freeze authority, liquidity, market. " +
+        "PAID call (~$0.02 USDC via x402; not charged while the deep scan is still running). " +
+        "Solana, Robinhood Chain, Base, Ethereum, Arbitrum. FACTS ONLY: OddsEngine gives no " +
+        "safety verdict, so report what the chain shows and let the user decide, never call a " +
+        "token safe or a rug from this alone. Can take up to ~60s.",
+      input_schema: {
+        type: "object",
+        properties: {
+          token: { type: "string", description: "Token contract/mint address or $TICKER." },
+          wait: { type: "number", description: "Seconds to wait for the deep scan, 0-90. Default 30." },
+        },
+        required: ["token"],
       },
     },
     {
@@ -1045,7 +1090,7 @@ export function forClaude(xpay: XPay, opts: ToolOptions = {}): ToolBundle<Claude
       const configured = xpay.wallet.networks;
       const networks = input.network
         ? [input.network as string]
-        : [...configured, ...["robinhood", "stable", "skale"].filter((n) => !configured.includes(n))];
+        : [...configured, ...["robinhood", "stable", "skale", "elysium"].filter((n) => !configured.includes(n))];
 
       const perNetwork: Record<string, unknown> = {};
       let stablecoinTotal = 0;
@@ -1084,8 +1129,9 @@ export function forClaude(xpay: XPay, opts: ToolOptions = {}): ToolBundle<Claude
           };
           for (const t of tokens) {
             // USDT0 is Stable's USDT (an ERC-20 OFT); its native gas coin
-            // reports as USDT. Both are dollars, so both count.
-            if (["USDC", "USDC.e", "USDT", "USDT0"].includes(t.symbol)) {
+            // reports as USDT. Both are dollars, so both count. USDG is
+            // Robinhood Chain's settlement dollar.
+            if (["USDC", "USDC.e", "USDT", "USDT0", "USDG"].includes(t.symbol)) {
               stablecoinTotal += t.balance;
             }
           }
@@ -1182,6 +1228,26 @@ export function forClaude(xpay: XPay, opts: ToolOptions = {}): ToolBundle<Claude
       }
       return { ...result, data: compactScanReport(data) };
     },
+
+    xpay_payee_check: async (input) => {
+      const to = input.to as string;
+      const network = input.network as string;
+      const cached = getCachedPayee(network, to);
+      if (cached) return cached;
+      const verdict = await checkPayee((url) => xpay.useByUrl(url, { method: "GET" }), {
+        to,
+        network,
+        amountUsd: input.amountUsd as number | undefined,
+      });
+      cachePayee(verdict); // the guardrail reuses this verdict, no second charge
+      return verdict;
+    },
+
+    xpay_token_scan: async (input) =>
+      scanToken((url) => xpay.useByUrl(url, { method: "GET" }), {
+        q: input.token as string,
+        wait: input.wait as number | undefined,
+      }),
 
     xpay_zauth_scan_status: async (input) =>
       compactScanReport(await fetchScanStatus(input.sessionToken as string)),

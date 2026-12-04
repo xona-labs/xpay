@@ -128,7 +128,7 @@ export function signersFromProfile(profile: LoadedProfile): Partial<Record<strin
         secretKey: keys.solana.keypair.secretKey,
         rpcUrl: profile.config.rpcs?.solana,
       });
-    } else if (["base", "ethereum", "arbitrum", "optimism", "robinhood", "stable", "tempo", "skale"].includes(network)) {
+    } else if (["base", "ethereum", "arbitrum", "optimism", "robinhood", "stable", "tempo", "skale", "elysium"].includes(network)) {
       out[network] = rawEvmSigner({
         privateKey: keys.evm.privateKey,
         network,
@@ -162,6 +162,14 @@ export function signersFromProfile(profile: LoadedProfile): Partial<Record<strin
     privateKey: keys.evm.privateKey,
     network: "skale",
     rpcUrl: profile.config.rpcs?.skale,
+  });
+  // Same for Elysium (chain 99901, Kinetiq's Hyperliquid L2): pays Xona's
+  // /elysium/* routes in USDC via Permit2, gasless for the payer. Routing only
+  // picks it when a 402 actually quotes eip155:99901.
+  out.elysium ??= rawEvmSigner({
+    privateKey: keys.evm.privateKey,
+    network: "elysium",
+    rpcUrl: profile.config.rpcs?.elysium,
   });
   // Same for Tempo (chain 4217, Stripe/Paradigm payments L1): registering it
   // unconditionally lets any profile read its USDC.e balance and settle MPP
@@ -265,6 +273,26 @@ export function setProfileBento(
     current.bento = { enabled: true };
   } else {
     delete current.bento;
+  }
+  writeConfigFile(dir, current);
+  return current;
+}
+
+/**
+ * Toggle the OddsEngine payee check for a profile. When enabled, createXPay
+ * wires the paid check into the guardrail for payees not seen before.
+ */
+export function setProfileOddsEngine(
+  name: string,
+  config: NonNullable<ProfileConfig["oddsEngine"]> | null,
+  opts: { workspace?: boolean | string } = {},
+): ProfileConfig {
+  const dir = profilePath(name, opts);
+  const current = readConfigFile(dir);
+  if (config?.enabled) {
+    current.oddsEngine = config;
+  } else {
+    delete current.oddsEngine;
   }
   writeConfigFile(dir, current);
   return current;

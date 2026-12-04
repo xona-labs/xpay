@@ -44,6 +44,7 @@ import {
   runMagicBlockConfigure,
 } from "./magicblock.js";
 import { runBentoEnable, runBentoDisable, runBentoStatus } from "./bento.js";
+import { runOddsEngineEnable, runOddsEngineDisable, runOddsEngineStatus } from "./oddsengine.js";
 import { runAgencHire, runAgencStatus } from "./agenc.js";
 import { runTokenFind, runTokenRwa, runTokenStock } from "./token.js";
 import { runSwap } from "./swap.js";
@@ -549,6 +550,31 @@ bento
   .description("Disable Bento intent screening - payments rely on local caps only.")
   .option("--profile <name>", "Profile to disable (defaults to active)")
   .action((opts) => runBentoDisable(opts));
+
+// ---------------------------------------------------------------- oddsengine
+const oddsengine = program
+  .command("oddsengine")
+  .description("OddsEngine payee guard - check new payees for drainer links before paying (optional, ~$0.015 per new payee).");
+
+oddsengine
+  .command("status", { isDefault: true })
+  .description("Show whether the OddsEngine payee guard is enabled.")
+  .option("--profile <name>", "Profile to check (defaults to active)")
+  .action((opts) => runOddsEngineStatus(opts));
+
+oddsengine
+  .command("enable")
+  .description("Check every new payee with OddsEngine before paying or sending.")
+  .option("--profile <name>", "Profile to enable (defaults to active)")
+  .option("--on-careful <mode>", "approve (ask owner, default), warn, or block")
+  .option("--min-usd <usd>", "Skip the check for payments below this amount")
+  .action((opts) => runOddsEngineEnable(opts));
+
+oddsengine
+  .command("disable")
+  .description("Stop checking payees with OddsEngine.")
+  .option("--profile <name>", "Profile to disable (defaults to active)")
+  .action((opts) => runOddsEngineDisable(opts));
 
 // ---------------------------------------------------------------- magicblock
 const magicblock = program

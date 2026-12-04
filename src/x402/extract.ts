@@ -35,24 +35,32 @@ const HEADER_CANDIDATES = [
 ];
 
 export function extractRequirements(headers: Headers, body: unknown): ExtractedRequirements {
-  // 1. body
-  const fromBody = parseChallenge(body);
-  if (fromBody.length > 0) {
-    return { accepts: fromBody, source: "body", x402Version: detectVersion(body) };
-  }
-
-  // 2. headers
+  const fromHeaders: ExtractedRequirements[] = [];
   for (const name of HEADER_CANDIDATES) {
     const raw = headers.get(name);
     if (!raw) continue;
     const decoded = decodeHeaderValue(raw);
     const accepts = parseChallenge(decoded);
     if (accepts.length > 0) {
-      return { accepts, source: "header", x402Version: detectVersion(decoded) };
+      fromHeaders.push({ accepts, source: "header", x402Version: detectVersion(decoded) });
     }
   }
 
-  return { accepts: [] };
+  // 1. A v2 challenge wins wherever it lives. v2 servers put it in the
+  //    PAYMENT-REQUIRED header and often keep a v1 copy in the body for old
+  //    clients (OddsEngine does). Paying off the v1 body there signs the
+  //    legacy network name ("solana") and the server rejects the payment.
+  const v2Header = fromHeaders.find((h) => (h.x402Version ?? 0) >= 2);
+  if (v2Header) return v2Header;
+
+  // 2. body
+  const fromBody = parseChallenge(body);
+  if (fromBody.length > 0) {
+    return { accepts: fromBody, source: "body", x402Version: detectVersion(body) };
+  }
+
+  // 3. any other header challenge
+  return fromHeaders[0] ?? { accepts: [] };
 }
 
 /** Best-effort decode of a header value into a JS value. */

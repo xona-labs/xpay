@@ -343,6 +343,13 @@ function isEth(ref: string): boolean {
 /** Resolve a token reference (address or trending symbol) to symbol/decimals. */
 async function resolveToken(wallet: Wallet, ref: string): Promise<TradeTokenInfo> {
   let address = ref.trim();
+  // Majors that never show up in trending/new pools.
+  const KNOWN: Record<string, string> = {
+    USDG: "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168", // Global Dollar, x402 settlement asset on Robinhood
+    WETH: RH_CONTRACTS.weth,
+  };
+  const known = KNOWN[address.replace(/^\$/, "").toUpperCase()];
+  if (known) address = known;
   if (!isAddress(address)) {
     // Treat as a symbol - resolve via GeckoTerminal trending/new pools.
     const found = await resolveTokenBySymbol(address);
@@ -411,22 +418,32 @@ async function quoteBestFee(
 ): Promise<{ outAtoms: bigint; poolFee: number }> {
   const quoter = new Contract(RH_CONTRACTS.quoterV2, QUOTER_ABI, wallet);
   let lastErr: unknown;
-  for (const fee of fees) {
-    try {
-      // QuoterV2 quote fns are non-view (revert-to-return) - must use staticCall.
-      const res = await quoter.quoteExactInputSingle!.staticCall({
-        tokenIn,
-        tokenOut,
-        amountIn,
-        fee,
-        sqrtPriceLimitX96: 0n,
-      });
-      const out = res[0] as bigint;
-      if (out > 0n) return { outAtoms: out, poolFee: fee };
-    } catch (e) {
-      lastErr = e;
-    }
+  // Quote every tier and take the best output. Returning the first tier that
+  // quotes picked USDG's thin 1% pool (~1.5k USDG deep) over its 0.01% pool
+  // (~1.36M deep), which costs real slippage on anything but tiny trades.
+  const quotes = await Promise.all(
+    fees.map(async (fee) => {
+      try {
+        // QuoterV2 quote fns are non-view (revert-to-return) - must use staticCall.
+        const res = await quoter.quoteExactInputSingle!.staticCall({
+          tokenIn,
+          tokenOut,
+          amountIn,
+          fee,
+          sqrtPriceLimitX96: 0n,
+        });
+        return { outAtoms: res[0] as bigint, poolFee: fee };
+      } catch (e) {
+        lastErr = e;
+        return undefined;
+      }
+    }),
+  );
+  let best: { outAtoms: bigint; poolFee: number } | undefined;
+  for (const q of quotes) {
+    if (q && q.outAtoms > 0n && (!best || q.outAtoms > best.outAtoms)) best = q;
   }
+  if (best) return best;
   throw new Error(
     `xpay.trade: no Uniswap V3 pool with liquidity found for this pair on Robinhood Chain ` +
       `(tried fee tiers ${fees.join(", ")}). ${lastErr instanceof Error ? lastErr.message : ""}`.trim(),

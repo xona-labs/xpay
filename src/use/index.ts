@@ -23,6 +23,7 @@ import type { Guardrail } from "../guardrail/index.js";
 import { extractRequirements, extractSettleEnvelope } from "../x402/extract.js";
 import { buildSvmPaymentHeader, isSvmNetwork } from "../x402/svm-payment.js";
 import { buildEvmPaymentHeader, hasEvmDomainParams, isEvmNetwork } from "../x402/evm-payment.js";
+import { buildPermit2PaymentHeader, isPermit2Requirement } from "../x402/permit2-payment.js";
 import {
   extractSiwxFreeChallenge,
   buildSiwxFreeHeader,
@@ -378,6 +379,18 @@ async function settle(
     return { header, network };
   }
 
+  // Gasless EVM v2 over Permit2 (tokens without EIP-3009, e.g. Elysium USDC).
+  if (isEvmNetwork(req.network) && typeof signer.signEvmTypedData === "function" && isPermit2Requirement(req)) {
+    const header = await buildPermit2PaymentHeader({
+      address: signer.address,
+      signTypedData: signer.signEvmTypedData.bind(signer),
+      evmWallet: typeof signer.getEvmWallet === "function" ? (signer.getEvmWallet() as import("ethers").Wallet) : undefined,
+      requirement: req,
+    });
+    await args.guardrail.verifyPayment({ resource: args.resource, requirement: req, header, payer: signer.address });
+    return { header, network };
+  }
+
   // Gasless EVM v2 - sign an EIP-3009 transferWithAuthorization, facilitator
   // broadcasts and pays gas. Needs the EIP-712 domain params from the 402
   // challenge; catalog snapshots without them were already routed through the
@@ -606,6 +619,7 @@ function normalizeNetwork(raw: string): string {
   if (raw === "eip155:4663") return "robinhood";
   if (raw === "eip155:988") return "stable";
   if (raw === "eip155:1187947933") return "skale";
+  if (raw === "eip155:99901") return "elysium";
   // Tempo mainnet + Moderato testnet share the slug: the MPP tempo builder
   // picks the actual chain from the challenge's chainId, not the signer RPC.
   if (raw === "eip155:4217" || raw === "eip155:42431") return "tempo";

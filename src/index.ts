@@ -20,6 +20,7 @@ import { discover } from "./discover/index.js";
 import { use, useByUrl } from "./use/index.js";
 import { doIt } from "./do/index.js";
 import { Guardrail, type GuardrailConfig } from "./guardrail/index.js";
+import { checkPayee } from "./oddsengine/index.js";
 import { signersFromProfile, deriveKeysFromMnemonic, type LoadedProfile } from "./profile/index.js";
 import { fetchReport, type WalletReport, type ReportOptions } from "./report/index.js";
 import { transfer, type TransferResult } from "./transfer/index.js";
@@ -54,6 +55,8 @@ export * from "./report/index.js";
 export * from "./transfer/index.js";
 export * from "./transfer/evm-relayer.js";
 export { Guardrail } from "./guardrail/index.js";
+export type { OddsEngineGuardConfig, PayeeChecker } from "./guardrail/index.js";
+export { checkPayee, scanToken, parseVerdict, oddsChain, ODDSENGINE_BASE, type PayeeVerdict, type PayeeLevel } from "./oddsengine/index.js";
 /**
  * Direct access to the discovery layer for callers (e.g. server routes) that
  * want catalog data without configuring signers.
@@ -270,6 +273,13 @@ export function createXPay(options: XPayOptions): XPay {
     if (wh) {
       guardrailConfig = { ...guardrailConfig, wormhole: { ...guardrailConfig?.wormhole, ...wh } };
     }
+
+    // OddsEngine payee check (opt-in): the paid call itself is wired below,
+    // once the wallet exists.
+    const oe = options.profile.config.oddsEngine;
+    if (oe?.enabled) {
+      guardrailConfig = { ...guardrailConfig, oddsEngine: { ...guardrailConfig?.oddsEngine, ...oe } };
+    }
   }
 
   if (!networks?.length) {
@@ -282,6 +292,11 @@ export function createXPay(options: XPayOptions): XPay {
   const walletOpts: WalletOptions = { networks, signers };
   const wallet = createWallet(walletOpts);
   const guardrail = new Guardrail(guardrailConfig);
+  // The payee check is itself an x402 call paid from this wallet, through
+  // this guardrail (caps apply; OddsEngine's own host is exempt from screening).
+  guardrail.setPayeeChecker((a) =>
+    checkPayee((url) => useByUrl({ url, wallet, guardrail, method: "GET" }), a),
+  );
 
   const agencConfig = options.profile?.config.agenc;
 

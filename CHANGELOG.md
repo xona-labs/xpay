@@ -6,6 +6,49 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.48] - 2026-12-04
+
+### Added
+- **Elysium network (`elysium`, eip155:99901).** Kinetiq's Hyperliquid L2,
+  HYPE gas, settles canonical USDC
+  (`0xb47c4C8F73F009CC0C0d3f92B388d13E293F0B65`). Works for x402 payments,
+  `transfer()` and balances. Default RPC is Kinetiq's public RPC; override
+  with `XPAY_ELYSIUM_RPC` or profile `rpcs.elysium`.
+- **Permit2 x402 payments.** Elysium USDC has EIP-2612 but no EIP-3009, so
+  `exact` payments with `assetTransferMethod: "permit2"` are signed through
+  `@x402/evm`'s ExactEvmScheme client and offer `eip2612GasSponsoring`, so a
+  first payment needs no on-chain Permit2 approval. The Wormhole guardrail
+  abstains on Permit2 payloads and the spending caps still apply.
+
+### Changed
+- `@x402/evm` pinned to `~2.13.0` to match `@x402/core` and avoid a
+  duplicated core.
+
+## [0.2.47] - 2026-11-30
+
+### Fixed
+- Robinhood trade quotes compare every Uniswap fee tier and take the best
+  output. Before, the first tier that quoted won, which picked USDG's thin 1%
+  pool over its deep 0.01% pool.
+- `USDG` and `WETH` resolve by symbol on Robinhood, since they never appear in
+  trending or new pools.
+
+## [0.2.46] - 2026-11-30
+
+### Added
+- **USDG on Robinhood Chain** for `transfer()` and balances.
+- **OddsEngine payee guard (opt-in).** Guardrail `oddsEngine` option checks
+  new payees before signing: DO NOT SIGN blocks, CAREFUL goes to the approval
+  hook, failures fail open, verdicts are cached. Profile setting, CLI
+  `xpay oddsengine enable|disable|status`, and MCP tools `xpay_payee_check`,
+  `xpay_token_scan`, `xpay_payee_guard_status` and
+  `xpay_payee_guard_enable`. There is no MCP disable on purpose, so a prompt
+  injection cannot switch the guard off.
+
+### Fixed
+- A v2 `PAYMENT-REQUIRED` header now wins over a v1 402 body, and mixed
+  v1/v2 Solana envelopes parse correctly.
+
 ## [0.2.45] - 2026-11-28
 
 ### Added

@@ -64,11 +64,13 @@ export async function buildSvmPaymentHeader(args: BuildSvmPaymentArgs): Promise<
   // The `accepted` field is REQUIRED in v2 - it tells the facilitator which
   // of its advertised `accepts[]` items we picked. (Loose top-level
   // scheme/network is v1; v2 nests them inside `accepted`.)
-  const envelope = {
-    x402Version: partial.x402Version ?? version,
-    accepted: requirements,
-    payload: partial.payload,
-  };
+  const outVersion = partial.x402Version ?? version;
+  // v1-only servers expect scheme/network at the top level, not a v2
+  // `accepted` block. Mixing the two (v1 version number, v2 shape) is
+  // rejected by facilitators as a network mismatch.
+  const envelope = outVersion >= 2
+    ? { x402Version: outVersion, accepted: requirements, payload: partial.payload }
+    : { x402Version: outVersion, scheme: requirements.scheme, network: requirements.network, payload: partial.payload };
 
   return Buffer.from(JSON.stringify(envelope), "utf8").toString("base64");
 }

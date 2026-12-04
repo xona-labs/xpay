@@ -39,6 +39,7 @@ const NAMED_CHAIN_IDS: Record<string, number> = {
   robinhood: 4663,
   stable: 988,
   skale: 1187947933,
+  elysium: 99901,
   tempo: 4217,
 };
 

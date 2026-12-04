@@ -18,6 +18,7 @@ const NATIVE_TOKEN: Record<string, { symbol: string; name: string }> = {
   stable: { symbol: "USDT", name: "Tether USD (gas)" },
   // SKALE gas is free; CREDIT is its (non-monetary) native compute credit.
   skale: { symbol: "CREDIT", name: "SKALE Credits (gas)" },
+  elysium: { symbol: "HYPE", name: "HYPE (gas)" },
   // Tempo (Stripe/Paradigm payments L1, chain 4217) has no native gas token -
   // fees are paid in TIP-20 stablecoins - so no NATIVE_TOKEN entry either.
 };
@@ -47,9 +48,11 @@ const KNOWN_ERC20S: Record<string, Array<{ symbol: string; name: string; contrac
     { symbol: "WETH", name: "Wrapped Ether",  contract: "0x4200000000000000000000000000000000000006", decimals: 18 },
     { symbol: "OP",   name: "Optimism",       contract: "0x4200000000000000000000000000000000000042", decimals: 18 },
   ],
-  // Robinhood Chain (Arbitrum Orbit L2, chain 4663) is ETH-native; no canonical
-  // USDC exists there yet, so no USDC entry - `balance()` reports 0 by design.
+  // Robinhood Chain (Arbitrum Orbit L2, chain 4663) is ETH-native with no
+  // canonical USDC. x402 settles in USDG (Global Dollar by Paxos): 6 decimals,
+  // EIP-3009, EIP-712 domain "Global Dollar"/"1", all verified on-chain.
   robinhood: [
+    { symbol: "USDG", name: "Global Dollar",  contract: "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168", decimals: 6 },
     { symbol: "WETH", name: "Wrapped Ether",  contract: "0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73", decimals: 18 },
   ],
   // Stable (chain 988). USDT0 is the LayerZero OFT that x402 settles in - 6
@@ -59,6 +62,11 @@ const KNOWN_ERC20S: Record<string, Array<{ symbol: string; name: string; contrac
   ],
   // SKALE on Base (chain 1187947933). Bridged USDC via SKALE Bridge - name,
   // version 2 and 6 decimals verified on-chain; x402 settles in it.
+  // Elysium (chain 99901). Canonical USDC is a StandardArbERC20 bridged from
+  // HyperEVM: 6 decimals, EIP-2612 permit, no EIP-3009 (x402 pays via Permit2).
+  elysium: [
+    { symbol: "USDC", name: "USD Coin (Elysium)", contract: "0xb47c4C8F73F009CC0C0d3f92B388d13E293F0B65", decimals: 6 },
+  ],
   skale: [
     { symbol: "USDC.e", name: "Bridged USDC (SKALE Bridge)", contract: "0x85889c8c714505E0c94b30fcfcF64fE3Ac8FCb20", decimals: 6 },
   ],
@@ -72,16 +80,19 @@ const KNOWN_ERC20S: Record<string, Array<{ symbol: string; name: string; contrac
 
 /**
  * The stablecoin x402 settles in on each network - what `balance()` reports and
- * what payment routing compares a price against. USDC everywhere except Stable,
- * which settles USDT0. All are 6 decimals, so the `/ 1_000_000` below holds.
+ * what payment routing compares a price against. USDC everywhere except Stable
+ * (USDT0) and Robinhood Chain (USDG). All are 6 decimals, so the `/ 1_000_000`
+ * below holds.
  */
 const SETTLEMENT_STABLECOIN: Record<string, string> = {
   base: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
   ethereum: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
   arbitrum: "0xaf88d065e77c8cC2239327C5EDb3A432268e5831",
   optimism: "0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85",
+  robinhood: "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
   stable: "0x779Ded0c9e1022225f8E0630b35a9b54bE713736",
   skale: "0x85889c8c714505E0c94b30fcfcF64fE3Ac8FCb20",
+  elysium: "0xb47c4C8F73F009CC0C0d3f92B388d13E293F0B65",
   tempo: "0x20C000000000000000000000b9537d11c60E8b50",
 };
 
@@ -93,6 +104,9 @@ const DEFAULT_RPCS: Record<string, string> = {
   robinhood: "https://rpc.mainnet.chain.robinhood.com",
   stable: "https://rpc.stable.xyz",
   skale: "https://skale-base.skalenodes.com/v1/base",
+  // Kinetiq's shared public RPC. Override with profile rpcs.elysium or
+  // XPAY_ELYSIUM_RPC (e.g. an Alchemy endpoint) for production traffic.
+  elysium: process.env.XPAY_ELYSIUM_RPC ?? "https://rpc.elysium.kinetiq.xyz",
   tempo: "https://rpc.tempo.xyz",
 };
 
