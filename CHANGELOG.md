@@ -6,6 +6,13 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.50] - 2026-12-04
+
+### Added
+- **Robinhood Chain in Xona discovery.** `discover({ networks: ["robinhood"] })`
+  returns Xona's `/robinhood/*` doors, priced in USDG. Like the SKALE and
+  Elysium mirrors, they stay hidden unless the caller filters to that network.
+
 ## [0.2.49] - 2026-12-04
 
 ### Security

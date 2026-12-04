@@ -6,8 +6,9 @@
  * none), so it's fetched directly and ranked ahead of them in discover().
  *
  * Solana routes are the primary rail. The same services are also mirrored on
- * Base, Stable, Arc, SKALE and Elysium under path prefixes; of those, only the
- * SKALE (`base/*`) and Elysium (`elysium/*`) mirrors are parsed (see MIRRORS),
+ * Base, Stable, Arc, SKALE, Elysium and Robinhood under path prefixes; of those,
+ * the SKALE (`base/*`), Elysium (`elysium/*`) and Robinhood (`robinhood/*`)
+ * mirrors are parsed (see MIRRORS),
  * and discover() surfaces them only when the caller filters to that network,
  * so default results aren't duplicated.
  *
@@ -38,6 +39,9 @@ const SKALE_USDC = "0x85889c8c714505E0c94b30fcfcF64fE3Ac8FCb20";
 /** Elysium (Kinetiq L2), chain 99901. Settles canonical USDC via Permit2. */
 export const ELYSIUM_NETWORK = "eip155:99901";
 const ELYSIUM_USDC = "0xb47c4C8F73F009CC0C0d3f92B388d13E293F0B65";
+/** Robinhood Chain, chain 4663. Settles USDG (Global Dollar) via EIP-3009. */
+export const ROBINHOOD_NETWORK = "eip155:4663";
+const ROBINHOOD_USDG = "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168";
 
 /**
  * Mirror networks parsed from the catalog: listing `pricing.network` label →
@@ -47,6 +51,7 @@ const ELYSIUM_USDC = "0xb47c4C8F73F009CC0C0d3f92B388d13E293F0B65";
 const MIRRORS: Record<string, { network: string; asset: string; prefix: string }> = {
   skale: { network: SKALE_NETWORK, asset: SKALE_USDC, prefix: "base" },
   elysium: { network: ELYSIUM_NETWORK, asset: ELYSIUM_USDC, prefix: "elysium" },
+  robinhood: { network: ROBINHOOD_NETWORK, asset: ROBINHOOD_USDG, prefix: "robinhood" },
 };
 /** CAIP-2 ids of every mirror network, for discover()'s default-hide filter. */
 export const MIRROR_NETWORKS = Object.values(MIRRORS).map((m) => m.network);
@@ -120,7 +125,7 @@ function toResource(item: XonaListing): Resource | null {
     },
   ];
 
-  // Mirror slugs carry a prefix (`base/`, `elysium/`); categorize by what follows it.
+  // Mirror slugs carry a prefix (`base/`, `elysium/`, `robinhood/`); categorize by what follows it.
   const category = item.slug.split("/")[mirror ? 1 : 0];
   return {
     resource: `${RESOURCE_BASE}/${item.slug}`,
@@ -142,9 +147,9 @@ function toResource(item: XonaListing): Resource | null {
   };
 }
 
-/** Route slug without a mirror prefix (`base/`, `elysium/`), for ranking. */
+/** Route slug without a mirror prefix (`base/`, `elysium/`, `robinhood/`), for ranking. */
 function slugOf(r: Resource): string {
-  return r.resource.slice(RESOURCE_BASE.length + 1).replace(/^(base|elysium)\//, "");
+  return r.resource.slice(RESOURCE_BASE.length + 1).replace(/^(base|elysium|robinhood)\//, "");
 }
 
 function toAtomicUsdc(amount: string | number | undefined): string | undefined {
