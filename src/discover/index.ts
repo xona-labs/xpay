@@ -1,13 +1,17 @@
 /**
  * Discovery - find paid services across catalogs.
  *
- * Five sources, merged:
+ * Six sources, merged:
  *  - **Xona** (api.xona-agent.com) - our own Solana endpoints, fetched whole
  *    and matched locally, and ranked ahead of everything else. Xona mirrors
  *    listed by the third-party catalogs (Base etc.) are dropped in favor of it.
  *  - **Featured** - a hand-picked list of partner doors (see ./featured),
  *    probed for their live 402 terms and given a reserved slot right after
  *    Xona's matches. Their copies in the other catalogs are dropped.
+ *  - **Xona Merchant** (merchants.xona-agent.com) - listings by independent
+ *    sellers (an API, a data file, or what they know), paid on Solana straight
+ *    to the seller. Fetched whole and matched locally, with a reserved slot
+ *    after the featured doors.
  *  - **OrbitX402** aggregates multiple x402 catalogs (its own probed
  *    resources, PayAI, pay.sh) and searches/ranks server-side. It has been
  *    slow lately (30-60s/page, queries 504ing), so it runs with tight
@@ -37,6 +41,7 @@ import { fetchAgenticMarketResources } from "./agenticmarket.js";
 import { fetchAgencResources } from "../agenc/api.js";
 import { MIRROR_NETWORKS, fetchXonaResources } from "./xona.js";
 import { FEATURED_NAMES, fetchFeaturedResources } from "./featured.js";
+import { MERCHANT_HOST, fetchMerchantResources } from "./merchant.js";
 import { cached, isSourceDown, markSourceDown } from "./cache.js";
 import { enrichWithTrust, meetsMinTrust } from "../trust/index.js";
 import {
@@ -57,7 +62,7 @@ interface InternalDiscoverOptions extends DiscoverOptions {
   endpoint?: string;
 }
 
-const DEFAULT_SOURCES = ["xona", "featured", "orbitx402", "agenticmarket", "agenc"];
+const DEFAULT_SOURCES = ["xona", "featured", "merchant", "orbitx402", "agenticmarket", "agenc"];
 
 const XONA_HOST = "api.xona-agent.com";
 
@@ -222,12 +227,15 @@ async function discoverCatalogs(opts: InternalDiscoverOptions): Promise<CatalogR
   // server-side - a small response instead of a full multi-MB catalog
   // download. AgenC's catalog is small enough to fetch whole and filter
   // locally.
-  const [xonaSettled, featuredSettled, orbitSettled, marketSettled, agencSettled] = await Promise.allSettled([
+  const [xonaSettled, featuredSettled, merchantSettled, orbitSettled, marketSettled, agencSettled] = await Promise.allSettled([
     sources.includes("xona")
       ? cached("xona:solana", () => fetchXonaResources())
       : Promise.resolve<Resource[]>([]),
     sources.includes("featured")
       ? cached("featured:doors", () => fetchFeaturedResources())
+      : Promise.resolve<Resource[]>([]),
+    sources.includes("merchant")
+      ? cached("merchant:catalog", () => fetchMerchantResources())
       : Promise.resolve<Resource[]>([]),
     sources.includes("orbitx402")
       ? fetchOrbitWithPayAIFallback(opts.endpoint, query, notes)
@@ -245,6 +253,7 @@ async function discoverCatalogs(opts: InternalDiscoverOptions): Promise<CatalogR
   const failures: string[] = [];
   let xona = unwrap(xonaSettled, "xona", failures);
   let featured = unwrap(featuredSettled, "featured", failures);
+  let merchant = unwrap(merchantSettled, "merchant", failures);
   let orbit = unwrap(orbitSettled, "orbitx402", failures);
   let market = unwrap(marketSettled, "agenticmarket", failures);
   let agenc = unwrap(agencSettled, "agenc", failures);
@@ -260,6 +269,12 @@ async function discoverCatalogs(opts: InternalDiscoverOptions): Promise<CatalogR
     const featuredUrls = new Set(featured.map((r) => r.resource));
     orbit = orbit.filter((r) => !featuredUrls.has(r.resource));
     market = market.filter((r) => !featuredUrls.has(r.resource));
+  }
+
+  // The Merchant catalog is authoritative for its own doors.
+  if (merchant.length > 0) {
+    orbit = orbit.filter((r) => !isMerchantResource(r));
+    market = market.filter((r) => !isMerchantResource(r));
   }
 
   const enabledCount = DEFAULT_SOURCES.filter((s) => sources.includes(s)).length;
@@ -287,6 +302,10 @@ async function discoverCatalogs(opts: InternalDiscoverOptions): Promise<CatalogR
       xona = rankByScore(xona, xonaTerms, Math.ceil(xonaTerms.length / 2));
     }
     agenc = rankByScore(agenc, terms);
+
+    // Merchant listings are matched locally too, at the same bar as Xona's:
+    // half the terms. "merchant" matches all of them (it is in their source).
+    merchant = xonaTerms.length > 0 ? rankByScore(merchant, xonaTerms, Math.ceil(xonaTerms.length / 2)) : [];
 
     // Featured doors sit right after Xona, so they get the same bar: half
     // the terms. Naming a partner or product ("kognai", "voxight") pulls in
@@ -322,6 +341,7 @@ async function discoverCatalogs(opts: InternalDiscoverOptions): Promise<CatalogR
       );
     xona = xona.filter(matchesNet);
     featured = featured.filter(matchesNet);
+    merchant = merchant.filter(matchesNet);
     orbit = orbit.filter(matchesNet);
     market = market.filter(matchesNet);
     agenc = agenc.filter(matchesNet);
@@ -346,9 +366,20 @@ async function discoverCatalogs(opts: InternalDiscoverOptions): Promise<CatalogR
   );
   const partners = featured.slice(0, featuredSlots);
 
-  const used = lead.length + partners.length;
+  // Merchant sellers follow, also with a fifth of the slots (at least one),
+  // or all remaining slots when the caller asked for this source alone.
+  const onlyMerchant = sources.length === 1 && sources[0] === "merchant";
+  const roomAfterPartners = opts.limit ? opts.limit - lead.length - partners.length : Infinity;
+  const merchantSlots = Math.min(
+    merchant.length,
+    roomAfterPartners,
+    opts.limit && !onlyMerchant ? Math.max(1, Math.ceil(opts.limit / 5)) : Infinity,
+  );
+  const sellers = merchant.slice(0, Math.max(0, merchantSlots));
+
+  const used = lead.length + partners.length + sellers.length;
   const rest = mergeOthers(orbit, market, agenc, opts.limit ? opts.limit - used : undefined);
-  return { resources: [...lead, ...partners, ...rest], warnings: callWarnings };
+  return { resources: [...lead, ...partners, ...sellers, ...rest], warnings: callWarnings };
 }
 
 function partnerNames(r: Resource): string[] {
@@ -450,6 +481,14 @@ function mergeX402(orbit: Resource[], market: Resource[], limit: number): Resour
 function isXonaResource(r: Resource): boolean {
   try {
     return new URL(r.resource).hostname === XONA_HOST;
+  } catch {
+    return false;
+  }
+}
+
+function isMerchantResource(r: Resource): boolean {
+  try {
+    return new URL(r.resource).hostname === MERCHANT_HOST;
   } catch {
     return false;
   }

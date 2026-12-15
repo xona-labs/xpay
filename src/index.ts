@@ -63,6 +63,7 @@ export { checkPayee, scanToken, parseVerdict, oddsChain, ODDSENGINE_BASE, type P
  */
 export { discover } from "./discover/index.js";
 export { fetchPayAIResources } from "./discover/payai.js";
+export { fetchMerchantResources } from "./discover/merchant.js";
 export { fetchOrbitX402Resources } from "./discover/orbitx402.js";
 export { lookupMerchantTrust, enrichWithTrust, isSolanaAddress } from "./trust/index.js";
 export {

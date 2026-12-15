@@ -6,6 +6,25 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.52] - 2026-12-15
+
+### Added
+- **Xona Merchant in discovery.** `discover()` now reads
+  `merchants.xona-agent.com/catalog` as a sixth source, `merchant`: an API, a
+  data file or knowledge sold by an independent seller, paid in USDC on Solana
+  straight to that seller's wallet. Listings carry
+  `metadata.source === "xona-merchant"`, the seller's name in
+  `metadata.provider`, and a note that Xona has not reviewed them. They rank
+  after Xona's own endpoints and the featured doors, with up to a fifth of the
+  slots; `sources: ["merchant"]` lists them all. A catalog entry whose link
+  is not on the Merchant host is ignored. `fetchMerchantResources` is exported.
+
+### Fixed
+- **Inputs on GET resources are no longer dropped.** `use()` sent no body on a
+  GET and discarded the inputs with it. A flat object's text, number and
+  yes/no values now go in the link as query parameters, without overwriting
+  ones already there.
+
 ## [0.2.51] - 2026-12-04
 
 ### Changed

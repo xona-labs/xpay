@@ -420,6 +420,22 @@ interface RawResponse {
   data: unknown;
 }
 
+/** Adds a flat object's text, number and yes/no values to a link as query parameters. */
+export function withQuery(link: string, input: unknown): string {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return link;
+  let url: URL;
+  try {
+    url = new URL(link);
+  } catch {
+    return link;
+  }
+  for (const [k, v] of Object.entries(input as Record<string, unknown>)) {
+    if (url.searchParams.has(k)) continue;
+    if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") url.searchParams.set(k, String(v));
+  }
+  return url.toString();
+}
+
 async function callResource(
   args: UseArgs,
   paymentHeader: string | undefined,
@@ -448,7 +464,10 @@ async function callResource(
     body = JSON.stringify(args.body);
   }
 
-  const res = await fetch(args.resource.resource, {
+  // A GET has no body, so its inputs go in the link (never overwriting what is already there).
+  const target = args.resource.method === "GET" ? withQuery(args.resource.resource, args.body) : args.resource.resource;
+
+  const res = await fetch(target, {
     method: args.resource.method,
     headers,
     body,

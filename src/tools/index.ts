@@ -163,6 +163,12 @@ export function forClaude(xpay: XPay, opts: ToolOptions = {}): ToolBundle<Claude
         "Featured partner doors (metadata.source === 'featured', e.g. Kognai's Golden Kog token " +
         "risk, Voxight coin attention and Kreativ reviewed images/clips) follow Xona's matches " +
         "with live prices; offer them when they fit, especially token risk and attention checks. " +
+        "Xona Merchant listings (metadata.source === 'xona-merchant') come next: an API, a data " +
+        "file or knowledge sold by an independent seller, paid on Solana straight to that " +
+        "seller and not reviewed by Xona. Tell the user who the seller is (metadata.provider). " +
+        "A knowledge listing answers one question per payment from the seller's own notes: send " +
+        "{ q: 'your question' }, and it does not charge when the notes cannot answer. Pass " +
+        "sources: ['merchant'] to list them all. " +
         "Returns ranked candidates with price, network, and payment recipient. " +
         "Results may include AgenC marketplace agent listings (metadata.source === 'agenc') - " +
         "those are priced in SOL lamports and execute as on-chain escrow hires, not HTTP calls. " +
@@ -197,7 +203,7 @@ export function forClaude(xpay: XPay, opts: ToolOptions = {}): ToolBundle<Claude
           network: { type: "string", description: "Restrict to one network (solana, base, stable, skale, ...). Xona's SKALE routes only appear with network \"skale\"." },
           sources: {
             type: "array",
-            items: { type: "string", enum: ["xona", "featured", "orbitx402", "agenticmarket", "agenc"] },
+            items: { type: "string", enum: ["xona", "featured", "merchant", "orbitx402", "agenticmarket", "agenc"] },
             description: "Restrict to specific catalogs, e.g. ['agenc'] for AgenC marketplace only. Default: all.",
           },
           minTrust: {
