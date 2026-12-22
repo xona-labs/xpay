@@ -6,6 +6,14 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **`xpay security`: a quantum readiness report.** Shows, for your wallet, which
+  layers hold up against a quantum computer and which do not yet: the encrypted
+  wallet file does (AES-256-GCM), Solana and EVM signatures do not, because those
+  chains still verify classical signatures. Warns if the wallet file is not
+  encrypted. Offline, needs no passphrase; `--json` for scripts. `quantumReport()`
+  is exported from the SDK.
+
 ## [0.2.52] - 2026-12-15
 
 ### Added

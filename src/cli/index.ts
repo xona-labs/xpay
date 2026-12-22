@@ -25,6 +25,7 @@ import chalk from "chalk";
 import { runInit } from "./init.js";
 import { runAccountsList, runAccountsShow, runAccountsUse } from "./accounts.js";
 import { runBalance } from "./balance.js";
+import { runSecurity } from "./security.js";
 import { runDiscover } from "./discover.js";
 import { runTrust } from "./trust.js";
 import { runOrdersAdd, runOrdersList, runOrdersAction, runOrdersRun } from "./orders.js";
@@ -421,6 +422,14 @@ guardrail
   .command("clear [profile]")
   .description("Remove the guardrail entirely.")
   .action((profile?: string) => runGuardrailClear(profile));
+
+// ---------------------------------------------------------------- security
+program
+  .command("security")
+  .description("Quantum readiness of the active wallet, layer by layer. Offline, no passphrase needed.")
+  .option("--profile <name>", "Profile to check (defaults to active)")
+  .option("--json", "Print as JSON")
+  .action((opts) => runSecurity(opts));
 
 // ---------------------------------------------------------------- biometric
 const biometric = program

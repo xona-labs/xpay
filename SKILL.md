@@ -132,6 +132,9 @@ signing), and hires never auto-release funds without the buyer's acceptance.
   quote (wrong payee, amount or payer): stop and tell the user, do not retry
   or work around it. A "Wormhole can't verify" warning is informational; the
   payment proceeded on the spending caps.
+- **Quantum safety: do not overclaim.** The local wallet file is encrypted with
+  AES-256 (quantum-resistant). Solana and EVM signatures are not
+  quantum-resistant yet, on any wallet. `xpay security` prints the details.
 - **Bento intent firewall (optional security layer).** When enabled, every
   payment is screened for malicious intent (prompt-injection, wallet-drain)
   before signing. A `BLOCKED` result means stop. Toggle with

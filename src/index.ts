@@ -51,6 +51,7 @@ export * from "./types.js";
 export * from "./signers/index.js";
 export * from "./tools/index.js";
 export * from "./profile/index.js";
+export * from "./security/index.js";
 export * from "./report/index.js";
 export * from "./transfer/index.js";
 export * from "./transfer/evm-relayer.js";

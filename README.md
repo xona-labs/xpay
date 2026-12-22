@@ -87,6 +87,7 @@ xpay pay https://orbisapi.com/proxy/image-alt-text-generator-api-1c9472
 | `xpay transfer <amount> USDC <to>` | Direct stablecoin transfer (USDC, or USDT0 on [Stable](#stable-chain)), subject to the guardrail. `--network`, `-y`. |
 | `xpay report` | Comprehensive USDC activity report - totals, net flow, timeline, top counterparties, biggest txs. `--period daily\|weekly\|monthly`, `--network`, `--json`. |
 | `xpay guardrail show \| set \| clear` | Inspect or edit spending caps and allowed hosts. |
+| `xpay security` | [Quantum readiness](#quantum-readiness) of your wallet, layer by layer. `--json`. |
 | `xpay biometric status \| enable \| disable` | Touch ID unlock for the wallet passphrase (macOS). |
 | `xpay sana link \| unlink \| status` | Link a Sana API key to activate the agent card (optional). |
 | `xpay mcp` | Start the MCP server on stdio (for Claude Desktop / Cursor / Codex). |
@@ -236,6 +237,26 @@ falls back to asking for it.
 
 > macOS asks once to allow keychain access for the helper - choose **"Always Allow"**. It will
 > ask again after package upgrades, since the helper is recompiled.
+
+## Quantum readiness
+
+```bash
+xpay security
+```
+
+What a large quantum computer could and could not break, checked December 23, 2026. No machine
+today can break any of these.
+
+| Layer | Uses | Status |
+|---|---|---|
+| Wallet file on your device | AES-256-GCM, scrypt key | **Quantum-resistant.** Known quantum attacks do not break AES-256 in practice. It is only as strong as your passphrase. |
+| Solana payments | Ed25519 | **Not yet.** Solana is [targeting March 31, 2027](https://solana.com/news/solana-is-going-post-quantum) for post-quantum asset security. Standard recovery-phrase wallets, the kind xPay creates, need no action under the current plan. |
+| EVM payments | ECDSA secp256k1 | **Not yet.** Proposals such as [EIP-8051](https://eips.ethereum.org/EIPS/eip-8051) are drafts with no mainnet activation date. |
+
+xPay is not a post-quantum wallet, and no wallet can make a chain accept signatures it does not
+verify. What you can do now: use a long passphrase, back up your recovery phrase, and keep only a
+working balance in an agent wallet. Spending caps stop your agent from overspending; they do not
+stop someone who holds the key.
 
 ## Guardrail
 
