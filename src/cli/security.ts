@@ -2,23 +2,28 @@
 
 import chalk from "chalk";
 import { profileExists, profilePath, readConfigFile, readWalletFile } from "../profile/storage.js";
-import { quantumReport, type QuantumStatus } from "../security/index.js";
+import { checkConnections, quantumReport, type QuantumStatus } from "../security/index.js";
 import { getActiveProfile } from "./accounts.js";
 
 const LABEL: Record<QuantumStatus, string> = {
   resistant: chalk.green("quantum-resistant"),
   vulnerable: chalk.yellow("not quantum-resistant yet"),
   unprotected: chalk.red("not encrypted"),
+  unknown: chalk.dim("not checked"),
 };
 
-export function runSecurity(opts: { profile?: string; json?: boolean }): void {
+export async function runSecurity(opts: { profile?: string; json?: boolean; offline?: boolean }): Promise<void> {
   const name = opts.profile ?? getActiveProfile();
   if (!profileExists(name)) {
     console.error(chalk.red(`✗ Profile "${name}" not found.`) + " Run `xpay init` to create one.");
     process.exit(1);
   }
   const dir = profilePath(name);
-  const report = quantumReport(readWalletFile(dir), readConfigFile(dir));
+  const report = quantumReport(
+    readWalletFile(dir),
+    readConfigFile(dir),
+    opts.offline ? undefined : await checkConnections(),
+  );
 
   if (opts.json) {
     console.log(JSON.stringify({ profile: name, ...report }, null, 2));

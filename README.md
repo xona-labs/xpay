@@ -249,12 +249,12 @@ today can break any of these.
 
 | Layer | Uses | Status |
 |---|---|---|
-| Wallet file on your device | AES-256-GCM, scrypt key | **Quantum-resistant.** Known quantum attacks do not break AES-256 in practice. It is only as strong as your passphrase. |
+| Connections to Xona | ML-KEM (X25519MLKEM768) | **Quantum-resistant** on a recent Node.js. This is the NIST standard for encrypting connections. `xpay security` tests it live; `--offline` skips that. Sellers run their own servers, so theirs may differ. |
+| Wallet file on your device | AES-256-GCM, scrypt key | **Quantum-resistant, if you set a passphrase.** Known quantum attacks do not break AES-256 in practice. A wallet the MCP server creates by itself is not encrypted unless `XPAY_PASSPHRASE` is set. |
 | Solana payments | Ed25519 | **Not yet.** Solana is [targeting March 31, 2027](https://solana.com/news/solana-is-going-post-quantum) for post-quantum asset security. Standard recovery-phrase wallets, the kind xPay creates, need no action under the current plan. |
-| EVM payments | ECDSA secp256k1 | **Not yet.** Proposals such as [EIP-8051](https://eips.ethereum.org/EIPS/eip-8051) are drafts with no mainnet activation date. |
+| EVM payments | ECDSA secp256k1 | **Not yet.** Base is [targeting Q1 2027](https://www.base.org/blog/post-quantum-roadmap) for post-quantum accounts. Ethereum proposals such as [EIP-8051](https://eips.ethereum.org/EIPS/eip-8051) are drafts with no activation date. |
 
-xPay is not a post-quantum wallet, and no wallet can make a chain accept signatures it does not
-verify. What you can do now: use a long passphrase, back up your recovery phrase, and keep only a
+Payments are the open part, so xPay is not a post-quantum wallet yet. What you can do now: use a long passphrase, back up your recovery phrase, and keep only a
 working balance in an agent wallet. Spending caps stop your agent from overspending; they do not
 stop someone who holds the key.
 

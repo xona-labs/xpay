@@ -6,6 +6,21 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.54] - 2026-12-23
+
+### Added
+- **`xpay security` checks connections to Xona, live.** It opens a normal
+  connection to Xona's API and RPC servers and reports whether they agreed on
+  ML-KEM, the NIST post-quantum standard for encrypting connections. `--offline`
+  skips it. `checkConnections()` is exported from the SDK, and `quantumReport()`
+  takes its result as an optional third argument.
+
+### Fixed
+- The quantum readiness text said EVM networks had no date. Base is targeting
+  Q1 2027 for post-quantum accounts.
+- The README now says that a wallet the MCP server creates by itself is not
+  encrypted unless `XPAY_PASSPHRASE` is set.
+
 ## [0.2.53] - 2026-12-23
 
 ### Added

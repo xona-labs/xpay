@@ -426,10 +426,11 @@ guardrail
 // ---------------------------------------------------------------- security
 program
   .command("security")
-  .description("Quantum readiness of the active wallet, layer by layer. Offline, no passphrase needed.")
+  .description("Quantum readiness of the active wallet, layer by layer. No passphrase needed.")
   .option("--profile <name>", "Profile to check (defaults to active)")
+  .option("--offline", "Skip the live check of connections to Xona")
   .option("--json", "Print as JSON")
-  .action((opts) => runSecurity(opts));
+  .action(async (opts) => runSecurity(opts));
 
 // ---------------------------------------------------------------- biometric
 const biometric = program
