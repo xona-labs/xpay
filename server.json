@@ -7,13 +7,13 @@
     "source": "github"
   },
   "websiteUrl": "https://wallet.xona-agent.com",
-  "version": "0.2.52",
+  "version": "0.2.53",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "@xona-labs/xpay",
-      "version": "0.2.52",
+      "version": "0.2.53",
       "transport": {
         "type": "stdio"
       },

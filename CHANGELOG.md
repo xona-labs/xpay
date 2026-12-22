@@ -6,6 +6,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.53] - 2026-12-23
+
 ### Added
 - **`xpay security`: a quantum readiness report.** Shows, for your wallet, which
   layers hold up against a quantum computer and which do not yet: the encrypted
